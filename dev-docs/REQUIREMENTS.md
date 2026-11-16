@@ -2,6 +2,9 @@
 
 Status: 16 November 2026. Requirements, with proposed interfaces. A signature
 marked *proposed* is a starting point, not a decision.
+The selected implementation interfaces and wire format are now in
+[API.md](API.md) and [COMMON_HEADER.md](COMMON_HEADER.md); they supersede the
+illustrative interface section below without changing these requirements.
 
 ## Purpose
 

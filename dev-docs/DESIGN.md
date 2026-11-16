@@ -2,8 +2,10 @@
 
 Status: 16 November 2026. Implementation design, not implemented code.
 Requirement identifiers refer to [REQUIREMENTS.md](REQUIREMENTS.md).
-Proposed interfaces and byte layouts below are design choices for provider
-and consumer review; they do not amend the requirements silently.
+[API.md](API.md) now selects exact interfaces and naming;
+[COMMON_HEADER.md](COMMON_HEADER.md) selects the version-one layout and
+validation order. Those contracts supersede the earlier proposals below.
+They do not amend requirements or claim provider integration/runtime results.
 CAT-13/17/21/26 define logical database, file and owning-handle identity plus
 the direct-parent handle list. CAT-16/23/24 retain CRC-32C content reporting
 and private-header interpretation by kind owners, supplied through shared.
@@ -99,7 +101,7 @@ selection run the same complete metadata scan first.
 
 ### Fixed identity envelope
 
-The proposed version-one envelope is canonical big-endian bytes, never a
+The selected version-one envelope is canonical big-endian bytes, never a
 native C++ struct image. Padding and reserved bytes are zero. The fixed prefix
 is 32 bytes and retains its positions in future formats:
 
@@ -336,16 +338,16 @@ directory while normal writers create files.
 
 ### Names, selection and lookup after inventory
 
-The proposed first-build grammar uses `.jrnl` for journals and `.gyldan`
+The selected first-build grammar in API.md uses `.jrnl` for journals and `.gyldan`
 for mapped files. Every newly created related database file starts with the
 same caller-supplied database stem:
 
 | File role | Proposed filename |
 | --- | --- |
 | Root-handle journal | `<stem>.jrnl` |
-| Child-handle journal | `<stem>.<unit>.jrnl` |
-| Unit mapped root | `<stem>.<unit>.<set>.root.gyldan` |
-| Segment | `<stem>.<unit>.<set>.s<segment>.gyldan` |
+| Child-handle journal | `<stem>.u<unit32>.jrnl` |
+| Unit mapped root | `<stem>.u<unit32>.w<set32>.root.gyldan` |
+| Segment | `<stem>.u<unit32>.w<set32>.s<segment16>.gyldan` |
 
 `unit` is the persisted unit UUID. `set` identifies one working-copy set,
 shared by every creator of that set and renewed when a rebuild prepares a
@@ -420,8 +422,10 @@ assume identical names mean identical contents. Callback exceptions or early
 I/O failures follow FILES-27's creation rollback contract: the failed creation
 leaves no real-name file. Catalog preserves the provider error rather than
 inventing a weaker successful-publication or namespace-outcome contract.
-The files design records the separate double-failure question where cleanup
-itself fails; that unresolved case cannot be claimed to satisfy FILES-27.
+FILES-27 also defines creation followed by cleanup failure. Both causes and
+the provider's observed namespace facts propagate intact; catalog neither
+deletes a surviving file nor converts uncertainty into success. This contract
+is settled; its provider implementation remains an integration check.
 
 Catalog lists only staging leftovers proven to belong to the requested unit,
 under the caller's unit writer lock and with proof that their creator is no
