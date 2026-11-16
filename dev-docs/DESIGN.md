@@ -1,6 +1,8 @@
 # gyldan-catalog design
 
-Status: 16 November 2026. Implementation design, not implemented code.
+Status: implementation and generic memory/native conformance validated 17 November
+2026. See [VALIDATION.md](VALIDATION.md) for the eleven-environment results and
+the boundary with owner-supplied journal/mapped private-format readers.
 Requirement identifiers refer to [REQUIREMENTS.md](REQUIREMENTS.md).
 [API.md](API.md) now selects exact interfaces and naming;
 [COMMON_HEADER.md](COMMON_HEADER.md) selects the version-one layout and
@@ -252,8 +254,9 @@ Every database open performs these discovery steps before selecting its
 database, including an open by symbolic stem or root-journal filename:
 
 1. Obtain published entries, excluding the provider's staging namespace and
-   known operational lock names. Open candidates without following links
-   outside the folder; retain opened-handle physical identity and link count.
+   known operational lock names. Open candidates using ordinary Files filename
+   resolution; retain opened-handle physical identity and link count. Catalog
+   performs no symlink or target-containment checks.
 2. Read a fixed-size prefix. Ignore non-family files. An exact truncated
    family prefix is diagnosed as cut short; arbitrary nonmatching bytes are
    ignored under CAT-32. The signature's line-ending/control bytes make
@@ -564,7 +567,7 @@ a body-validation failure into a common-header problem it did not observe.
 | CAT-60 | Failure injected at every header/body/sync/install/directory-sync point; no half-written final, name race has one winner, late durability uncertainty is reported. |
 | CAT-61 | Distinct owner lock names in one database; same names in copied folders do not share locks; actual lock behavior belongs to files tests. |
 | CAT-62 | Open an ordinary copied folder with every persisted UUID unchanged; keep observations separate and require no identity-adoption pass. Normal validation still diagnoses incomplete or damaged files. |
-| CAT-63 | Names reject traversal and separators; no-follow opens cannot import out-of-folder data; all membership is local. |
+| CAT-63 | Names identify entries in the selected folder; opens follow ordinary filesystem resolution, and physical identity is checked independently. |
 | CAT-65, CAT-66, CAT-67 | Unit-qualified leftovers are reported without removal; permanent unit/open lock names are distinct and excluded from the inventory. |
 
 Pure codec tests include every truncation boundary, length overflow,
@@ -572,7 +575,7 @@ misalignment, unknown extension, checksum fault and resource limit. Fuzzing is
 useful for the bounded parser but does not replace golden-format tests. The
 MemoryFolder suite injects partial writes, failed syncs and interrupted staged
 creation. A smaller disk suite repeats naming, physical identity/link count,
-no-follow containment and concurrent no-replace creation on all three target
+ordinary filesystem link resolution and concurrent no-replace creation on all three target
 systems. No runtime test has been executed by this documentation task.
 
 Opening integration tests count candidate-file and header reads for all three

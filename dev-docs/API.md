@@ -4,7 +4,8 @@ Selected 16 November 2026, before implementation. This document selects names,
 types and operation boundaries; [COMMON_HEADER.md](COMMON_HEADER.md) selects
 the byte layout. These supersede the earlier illustrative signatures and
 format proposals in REQUIREMENTS/DESIGN. Requirements remain authoritative.
-No catalog source, native behavior or passing tests are claimed here.
+The implementation is now in `include/gyldan/catalog`; see [VALIDATION.md](VALIDATION.md)
+for actual test results and the provider portability fixes.
 
 ## Responsibility and dependencies
 
@@ -183,6 +184,8 @@ Its selected operations are:
 ```cpp
 Access::open_read(folder&, const files::FileName&) -> OpenedFile<folder::file>;
 Access::identity_of_name(folder&, const files::FileName&) -> files::PhysicalFile;
+Access::identity_of_temporary(folder&, const files::TemporaryName&) -> files::PhysicalFile;
+Access::open_temporary(folder&, const files::TemporaryName&) -> folder::file; // read-only
 Access::compare_names(const files::FileName&, const files::FileName&) -> std::strong_ordering;
 Access::name_from_ascii(std::string_view) -> files::FileName;
 Access::ascii_name(const files::FileName&) -> std::optional<std::string>;
@@ -197,10 +200,10 @@ a substitute for the captured identity. Name comparison is exact native
 ordinal order; no case-folding or Unicode normalization. ASCII conversion
 fails without inventing another spelling for an arbitrary native name.
 
-The adapter uses only gyldan-files. This selects the catalog-facing boundary;
-it neither changes files requirements nor fixes still-proposed native Files
-method spellings. Exact forwarding to those declarations is an integration
-check when files is implemented. If a capability is unavailable, report that
+The adapter uses only gyldan-files. It forwards the implemented provider API,
+including metadata-only temporary identity and forced-read-only temporary opens.
+Ordinary Files filename resolution applies; catalog performs no symlink checks.
+If a capability is unavailable, report that
 binding gap; do not add filesystem/OS calls to catalog to bypass it.
 
 Listing, staged creation and staging-name classification remain the existing

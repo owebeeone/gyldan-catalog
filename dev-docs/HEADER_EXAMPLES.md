@@ -3,7 +3,8 @@
 16 November 2026. Codec-only examples for the selected version-one layout.
 These bytes were calculated independently with a bitwise CRC-32C calculation
 checked against the standard 123456789 checksum e3069283. They are data for
-review/future tests, not an implemented or tested catalog codec.
+review and are now asserted by catalog's golden-vector tests. These synthetic
+fixtures do not establish compatibility with actual journal/mapped private formats.
 
 Both examples use kind version 1.0, envelope version 1.0, and eight zero
 bytes as a **synthetic** kind header. A fixture registry/reader must explicitly

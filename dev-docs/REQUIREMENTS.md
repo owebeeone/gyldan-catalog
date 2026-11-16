@@ -185,8 +185,9 @@ root-journal filename selects from that catalogue; it does not avoid the scan.
   file, and not a journal.
 - **CAT-36.** That folder is named `.gyldan`.
 - **CAT-37.** A file under a temporary name is not one of a database's files.
-  It is never listed, read or counted, by a reading from names or by a full
-  scan.
+  It is never included in database membership or counted as a member, and
+  its contents are never read by inventory scans. Metadata-only physical
+  identity queries may identify a temporary alias for CAT-41.
 - **CAT-38.** A file that is removed between the listing of the folder and
   the reading of its header is left out of that reading. It is not an error
   and not a damaged header. A file replaced in that time is read as the file
@@ -300,7 +301,10 @@ root-journal filename selects from that catalogue; it does not avoid the scan.
   rewrite. Normal validation and recovery requirements still apply to its
   files. The original and copy are separate runtime database instances even
   though their stored UUIDs match (CAT-34).
-- **CAT-63.** Every file of a database is inside its folder.
+- **CAT-63.** Database entries are named in the selected folder. Opens use
+  ordinary filesystem resolution, including symbolic links, without rejecting
+  externally arranged links or checking containment of their targets. Physical
+  identity checks remain independent of filename resolution.
 - **CAT-64.** Once a file has its real name, its common header is never
   changed. Its database, file and handle UUIDs and parent list are supplied
   before naming; later files of that handle use the same ancestry. So a
@@ -462,8 +466,9 @@ All on a folder in memory, and a selection again on disk.
   member, another database, or a folder-level diagnostic. Increase directory
   entries/header bytes and verify the scan cost grows accordingly; increase
   journal history or segment body sizes without changing headers and verify
-  the catalogue scan reads no extra body bytes. Excluded temporary files
-  are never opened or counted.
+  the catalogue scan reads no extra body bytes. Excluded temporary contents
+  are never read or counted as members; metadata identity queries may establish
+  temporary aliases for CAT-41.
 - One root journal with several child journals is one selectable database.
   Two database roots require explicit selection; reversing directory order
   changes no result. Select by stem and root-journal filename. Duplicate
@@ -569,8 +574,9 @@ undoing what is built first.
 - **A database made from a copy remembering where it came from.** It needs a
   third identity in the header, for a family of databases. CAT-62 is in the
   first build without it.
-- **A database spanning folders.** In the first build every file of a
-  database is in its one folder (CAT-63).
+- **A database spanning folder namespaces.** Database entries are selected
+  from one folder (CAT-63); ordinary filesystem link resolution does not create
+  a catalog-managed multi-folder feature.
 - **Inheritance from multiple parent handles.** The common header already
   stores a list, but the first build supports one parent per child. Parent
   precedence, multiple-parent merge semantics and their model API are not
