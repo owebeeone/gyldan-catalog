@@ -10,6 +10,7 @@ struct KindDescriptor {
     base::ByteCount maximum;
     std::vector<FileRole> roles;
 };
+
 class KindRegistry {
     std::vector<KindDescriptor> descriptors_;
 
@@ -34,10 +35,12 @@ class KindRegistry {
         }
         descriptors_.push_back(std::move(descriptor));
     }
+
     bool knows(FileKind kind) const noexcept {
         return std::ranges::any_of(descriptors_,
                                    [&](const auto &item) { return item.kind == kind; });
     }
+
     const KindDescriptor *find(FileKind kind, MajorVersion major) const noexcept {
         for (const auto &item : descriptors_) {
             if (item.kind == kind && item.major == major) {
@@ -57,24 +60,29 @@ enum class KindIssue {
     missing_reader,
     other_damage
 };
+
 struct KindProblem {
     KindIssue issue;
     std::optional<KindDiagnosticCode> owner_code;
     std::optional<base::ByteOffset> offset;
 };
+
 struct KindMetadata {
     KindCheck check;
     std::optional<KindProblem> problem;
     std::optional<Lifetime> lifetime;
     std::optional<base::Checksum32> closed_contents;
 };
+
 using KindReader = std::function<KindMetadata(const CommonHeader &, base::ByteView)>;
+
 class KindReaders {
     struct Entry {
         FileKind kind;
         MajorVersion major;
         KindReader reader;
     };
+
     KindRegistry registry_;
     std::vector<Entry> readers_;
 
@@ -82,6 +90,7 @@ class KindReaders {
     void add(KindDescriptor descriptor) {
         registry_.add(std::move(descriptor));
     }
+
     void add(KindDescriptor descriptor, KindReader reader) {
         if (!reader) {
             throw RegistryError(RegistryFault::empty_reader);
@@ -94,9 +103,11 @@ class KindReaders {
         registry_ = std::move(registry);
         readers_ = std::move(readers);
     }
+
     const KindRegistry &registry() const noexcept {
         return registry_;
     }
+
     KindMetadata read(const CommonHeader &header, base::ByteView bytes) const {
         const auto found = std::ranges::find_if(readers_, [&](const auto &item) {
             return item.kind == header.kind && item.major == header.version.major;

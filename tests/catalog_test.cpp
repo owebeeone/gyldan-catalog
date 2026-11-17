@@ -10,6 +10,7 @@ namespace b = gyldan::base;
 namespace f = gyldan::files;
 using Count = b::ByteCount;
 using Offset = b::ByteOffset;
+
 static b::Uuid uuid(std::uint64_t number) {
     b::Uuid::Bytes bytes{};
     for (std::size_t n = 0; n < 8; ++n) {
@@ -18,18 +19,23 @@ static b::Uuid uuid(std::uint64_t number) {
     }
     return b::Uuid::from_bytes(bytes);
 }
+
 static auto db(std::uint64_t n = 1) {
     return c::DatabaseId::from_uuid(uuid(n));
 }
+
 static auto unit(std::uint64_t n = 1) {
     return c::UnitId::from_uuid(uuid(n));
 }
+
 static auto fid(std::uint64_t n = 10) {
     return c::FileId::from_uuid(uuid(n));
 }
+
 static auto set() {
     return c::WorkingSetId::from_uuid(uuid(50));
 }
+
 static c::CommonHeader journal() {
     return {c::FileKind::journal(),
             {c::MajorVersion::of(1), c::MinorVersion::of(0)},
@@ -42,6 +48,7 @@ static c::CommonHeader journal() {
             {},
             {}};
 }
+
 static c::CommonHeader segment() {
     auto header = journal();
     header.kind = c::FileKind::segment();
@@ -50,6 +57,7 @@ static c::CommonHeader segment() {
     header.coordinates = c::Coordinates::segment(set(), c::SegmentNumber::of(7));
     return header;
 }
+
 static c::KindDescriptor descriptor(c::FileKind kind) {
     auto roles = std::vector{c::FileRole::unit_segment};
     if (kind == c::FileKind::journal()) {
@@ -60,9 +68,11 @@ static c::KindDescriptor descriptor(c::FileKind kind) {
     }
     return {kind, c::MajorVersion::of(1), Count::bytes(8), Count::bytes(1024), roles};
 }
+
 static c::KindMetadata written(const c::CommonHeader &, b::ByteView) {
     return {c::KindCheck::good, {}, c::Lifetime::written, {}};
 }
+
 static c::KindReaders readers() {
     c::KindReaders result;
     for (auto kind : {c::FileKind::journal(), c::FileKind::root(), c::FileKind::segment()}) {
@@ -70,17 +80,21 @@ static c::KindReaders readers() {
     }
     return result;
 }
+
 static b::Bytes encode(const c::CommonHeader &header) {
     return c::encode_header(header, b::Bytes(8, 0), readers().registry()).bytes;
 }
+
 static void recalc(b::Bytes &bytes) {
     const auto common = static_cast<std::size_t>(c::detail::get(bytes, 24, 4));
     c::detail::put(bytes, common - 4, 4,
                    b::NumberAccess::raw(b::Crc32c::of(b::ByteView(bytes).first(common - 4))));
 }
+
 static bool has(std::span<const c::Problem> problems, c::ProblemKind kind) {
     return std::ranges::any_of(problems, [&](const auto &problem) { return problem.kind == kind; });
 }
+
 TEST(Header, IndependentGoldenVectorsAndChecksumDomain) {
     auto root = journal();
     root.database =
@@ -116,6 +130,7 @@ TEST(Header, IndependentGoldenVectorsAndChecksumDomain) {
     EXPECT_EQ(c::detail::get(bytes, 140, 4), 0xcfadaa09U);
     EXPECT_EQ(c::read_header(bytes, readers().registry()).header, child);
 }
+
 TEST(Header, TruncationAndFirstFaultPrecedence) {
     const auto good = encode(journal());
     for (std::size_t n = 0; n < good.size(); ++n) {
@@ -159,6 +174,7 @@ TEST(Header, TruncationAndFirstFaultPrecedence) {
     bytes.insert(bytes.end(), 100, 0xab);
     EXPECT_EQ(c::read_header(bytes, readers().registry()).check, c::HeaderCheck::good);
 }
+
 TEST(Header, FutureMinorExtensionsAndProducerValidation) {
     auto header = journal();
     header.common_version.minor = c::MinorVersion::of(1);
@@ -184,6 +200,7 @@ TEST(Header, FutureMinorExtensionsAndProducerValidation) {
     EXPECT_EQ(c::read_header(encode(header), readers().registry()).header, header);
     EXPECT_THROW(c::DatabaseId::from_uuid(b::Uuid{}), c::InvalidHeaderArgument);
 }
+
 TEST(Header, DeterministicMutationAndRoundTripCorpus) {
     std::mt19937_64 random(0x1933);
     auto registered = readers();
@@ -199,6 +216,7 @@ TEST(Header, DeterministicMutationAndRoundTripCorpus) {
         EXPECT_NO_THROW(c::read_header(bytes, registered.registry()));
     }
 }
+
 TEST(Readers, MissingIndependentAndInvalidCallbacks) {
     c::KindReaders missing;
     missing.add(descriptor(c::FileKind::journal()));
@@ -223,6 +241,7 @@ TEST(Readers, MissingIndependentAndInvalidCallbacks) {
                [](const auto &, auto) -> c::KindMetadata { throw std::runtime_error("callback"); });
     EXPECT_THROW(throws.read(journal(), {}), std::runtime_error);
 }
+
 TEST(Names, PortableStemsCoordinatesAndLockDomains) {
     for (auto bad : {"", "Foo", "a/b", "a.b", "-a", "a_", "nul", "com1", "lpt9"}) {
         EXPECT_THROW(c::DatabaseStem::from_text(bad), c::InvalidName);
@@ -239,9 +258,10 @@ TEST(Names, PortableStemsCoordinatesAndLockDomains) {
     EXPECT_TRUE(c::detail::operational_name(c::open_lock_file_of(db()).text()));
     EXPECT_FALSE(c::detail::operational_name(".gyldan-nonsense-open.lock"));
 }
+
 TEST(Names, StemInferenceUsesTheCompleteTypedHeaderRendering) {
     const auto stem = c::DatabaseStem::from_text("alpha-1");
-    for (const auto& header : {journal(), segment()}) {
+    for (const auto &header : {journal(), segment()}) {
         const auto filename = c::name_of(stem, header);
         EXPECT_EQ(c::stem_of(header, filename.text()), stem);
         EXPECT_EQ(c::stem_of(header, f::FileName::from_native(std::string(filename.text()))), stem);
@@ -250,20 +270,25 @@ TEST(Names, StemInferenceUsesTheCompleteTypedHeaderRendering) {
     EXPECT_FALSE(c::stem_of(journal(), std::string_view("UPPER.jrnl")));
     EXPECT_FALSE(c::stem_of(journal(), std::string_view("renamed-without-extension")));
 }
+
 struct MemoryWorld {
     static constexpr std::string_view name = "Memory";
     using Folders = f::MemoryFolders;
+
     static auto setup(Folders &folders, const std::filesystem::path &root) {
         return folders.make(f::FolderPath::from_native(root));
     }
+
     static void alias(typename Folders::folder &folder, const std::filesystem::path &,
                       const f::TemporaryName &from, const f::FileName &to) {
         folder.add_name(from, to);
     }
-    static void named_alias(typename Folders::folder& folder, const std::filesystem::path&,
-                            const f::FileName& from, const f::FileName& to) {
+
+    static void named_alias(typename Folders::folder &folder, const std::filesystem::path &,
+                            const f::FileName &from, const f::FileName &to) {
         folder.add_name(from, to);
     }
+
     static void leftover(typename Folders::folder &folder, const std::filesystem::path &,
                          const f::FileName &target, b::ByteView bytes) {
         folder.fail_naming();
@@ -273,21 +298,26 @@ struct MemoryWorld {
         folder.heal();
     }
 };
+
 struct DiskWorld {
     static constexpr std::string_view name = "Disk";
     using Folders = f::DiskFolders;
+
     static auto setup(Folders &folders, const std::filesystem::path &root) {
         std::filesystem::create_directories(root);
         return folders.open(f::FolderPath::from_native(root));
     }
+
     static void alias(typename Folders::folder &, const std::filesystem::path &root,
                       const f::TemporaryName &from, const f::FileName &to) {
         std::filesystem::create_hard_link(root / from.native(), root / to.native());
     }
-    static void named_alias(typename Folders::folder&, const std::filesystem::path& root,
-                            const f::FileName& from, const f::FileName& to) {
+
+    static void named_alias(typename Folders::folder &, const std::filesystem::path &root,
+                            const f::FileName &from, const f::FileName &to) {
         std::filesystem::create_hard_link(root / from.native(), root / to.native());
     }
+
     static void leftover(typename Folders::folder &folder, const std::filesystem::path &root,
                          const f::FileName &target, b::ByteView bytes) {
         std::optional<f::TemporaryName> temporary;
@@ -307,6 +337,7 @@ struct DiskWorld {
         std::filesystem::rename(root / target.native(), root / temporary->native());
     }
 };
+
 template <class World> class CatalogContract : public ::testing::Test {
   protected:
     typename World::Folders folders;
@@ -315,25 +346,31 @@ template <class World> class CatalogContract : public ::testing::Test {
     typename World::Folders::folder folder = World::setup(folders, path);
     using Traits = c::CatalogTraits<typename World::Folders::folder>;
     c::Catalog<Traits> catalog{folder, readers()};
+
     static auto name(std::string_view text) {
         return Traits::file_access::name_from_ascii(text);
     }
+
     void put(std::string_view text, const c::CommonHeader &header) {
         const auto bytes = encode(header);
         ASSERT_EQ(folder.create(name(text), [&](auto &file) { file.append(bytes); }),
                   f::Creation::created);
     }
+
     void put_bytes(std::string_view text, b::ByteView bytes) {
         ASSERT_EQ(folder.create(name(text), [&](auto &file) { file.append(bytes); }),
                   f::Creation::created);
     }
+
     ~CatalogContract() override {
         std::error_code ignored;
         std::filesystem::remove_all(path, ignored);
     }
 };
+
 using Worlds = gyldan::testing::WorldList<MemoryWorld, DiskWorld>;
 GYLDAN_WORLD_TESTS(CatalogContract, Worlds);
+
 TYPED_TEST(CatalogContract, ScanSelectionCreationAndLookup) {
     const auto header = journal();
     const auto context = c::NamingContext{c::DatabaseStem::from_text("alpha"),
@@ -370,6 +407,7 @@ TYPED_TEST(CatalogContract, ScanSelectionCreationAndLookup) {
     c::Catalog<typename TestFixture::Traits> independent(this->folder, readers());
     EXPECT_THROW(independent.lookup(observed.inventory, db(), fid()), c::InvalidObservation);
 }
+
 TYPED_TEST(CatalogContract, FullScanFindsRenamedMembersAndOtherDatabases) {
     this->put("alpha.jrnl", journal());
     this->put("renamed-data", segment());
@@ -403,6 +441,7 @@ TYPED_TEST(CatalogContract, FullScanFindsRenamedMembersAndOtherDatabases) {
               c::SelectionState::selected);
     EXPECT_FALSE(inventory.select(c::DatabaseSelector::by_id(db())).problems.empty());
 }
+
 TYPED_TEST(CatalogContract, DuplicateIdsRolesAndCoordinatesNeverPickWinner) {
     this->put("alpha.jrnl", journal());
     auto conflicting = journal();
@@ -428,57 +467,70 @@ TYPED_TEST(CatalogContract, DuplicateIdsRolesAndCoordinatesNeverPickWinner) {
     EXPECT_EQ(this->catalog.lookup(inventory, db(), fid(11)).state, c::LookupState::conflicted);
     EXPECT_EQ(this->catalog.lookup(inventory, db(), fid(13)).state, c::LookupState::conflicted);
 }
+
 TYPED_TEST(CatalogContract, ExplicitAliasLookupPreservesDiagnosticsAndReadOnlyIdentity) {
     this->put("alpha.jrnl", journal());
-    TypeParam::named_alias(this->folder, this->path, this->name("alpha.jrnl"), this->name("renamed.jrnl"));
+    TypeParam::named_alias(this->folder, this->path, this->name("alpha.jrnl"),
+                           this->name("renamed.jrnl"));
     const auto inventory = this->catalog.scan();
-    const auto* observed = inventory.database(db());
+    const auto *observed = inventory.database(db());
     ASSERT_NE(observed, nullptr);
     ASSERT_EQ(observed->files().size(), 2U);
     EXPECT_TRUE(has(observed->problems(), c::ProblemKind::duplicate_file_id));
     EXPECT_TRUE(has(observed->problems(), c::ProblemKind::role_conflict));
     EXPECT_TRUE(has(observed->problems(), c::ProblemKind::second_name_on_written_file));
     EXPECT_EQ(this->catalog.lookup(inventory, db(), fid()).state, c::LookupState::conflicted);
-    auto alias = this->catalog.lookup(inventory, db(), fid(), c::LookupPolicy::same_physical_aliases);
+    auto alias =
+        this->catalog.lookup(inventory, db(), fid(), c::LookupPolicy::same_physical_aliases);
     ASSERT_EQ(alias.state, c::LookupState::found);
     ASSERT_TRUE(alias.opened);
     EXPECT_EQ(alias.opened->physical, observed->files().front().physical);
     EXPECT_THROW(alias.opened->file.append(b::view_of("not writable")), f::InvalidFileUse);
     EXPECT_EQ(observed->files().size(), 2U);
     c::Catalog<typename TestFixture::Traits> independent(this->folder, readers());
-    EXPECT_THROW(independent.lookup(inventory, db(), fid(), c::LookupPolicy::same_physical_aliases), c::InvalidObservation);
+    EXPECT_THROW(independent.lookup(inventory, db(), fid(), c::LookupPolicy::same_physical_aliases),
+                 c::InvalidObservation);
     auto other = journal();
     other.file = fid(99);
     this->put("competing.jrnl", other);
     const auto conflicted = this->catalog.scan();
-    EXPECT_EQ(this->catalog.lookup(conflicted, db(), fid(), c::LookupPolicy::same_physical_aliases).state,
-              c::LookupState::conflicted);
+    EXPECT_EQ(
+        this->catalog.lookup(conflicted, db(), fid(), c::LookupPolicy::same_physical_aliases).state,
+        c::LookupState::conflicted);
 }
+
 TYPED_TEST(CatalogContract, AliasPolicyRefusesDistinctPhysicalCopiesAndChangedNames) {
     this->put("alpha.jrnl", journal());
     this->put("copied.jrnl", journal());
     const auto copies = this->catalog.scan();
-    EXPECT_EQ(this->catalog.lookup(copies, db(), fid(), c::LookupPolicy::same_physical_aliases).state,
-              c::LookupState::conflicted);
+    EXPECT_EQ(
+        this->catalog.lookup(copies, db(), fid(), c::LookupPolicy::same_physical_aliases).state,
+        c::LookupState::conflicted);
     this->folder.remove(this->name("copied.jrnl"));
-    TypeParam::named_alias(this->folder, this->path, this->name("alpha.jrnl"), this->name("renamed.jrnl"));
+    TypeParam::named_alias(this->folder, this->path, this->name("alpha.jrnl"),
+                           this->name("renamed.jrnl"));
     const auto aliases = this->catalog.scan();
     this->folder.remove(this->name("renamed.jrnl"));
     this->put("renamed.jrnl", journal());
-    EXPECT_EQ(this->catalog.lookup(aliases, db(), fid(), c::LookupPolicy::same_physical_aliases).state,
-              c::LookupState::changed);
+    EXPECT_EQ(
+        this->catalog.lookup(aliases, db(), fid(), c::LookupPolicy::same_physical_aliases).state,
+        c::LookupState::changed);
 }
+
 TYPED_TEST(CatalogContract, AliasPolicyRevalidatesCommonEnvelope) {
     this->put("alpha.jrnl", journal());
-    TypeParam::named_alias(this->folder, this->path, this->name("alpha.jrnl"), this->name("renamed.jrnl"));
+    TypeParam::named_alias(this->folder, this->path, this->name("alpha.jrnl"),
+                           this->name("renamed.jrnl"));
     const auto aliases = this->catalog.scan();
     auto changed = journal();
     changed.file = fid(99);
     auto file = this->folder.open(this->name("alpha.jrnl"));
     file.write_at(Offset::zero(), encode(changed));
-    EXPECT_EQ(this->catalog.lookup(aliases, db(), fid(), c::LookupPolicy::same_physical_aliases).state,
-              c::LookupState::changed);
+    EXPECT_EQ(
+        this->catalog.lookup(aliases, db(), fid(), c::LookupPolicy::same_physical_aliases).state,
+        c::LookupState::changed);
 }
+
 TYPED_TEST(CatalogContract, DifferentWorkingSetRootsAreFactsAndWithinSetConflictsRefuse) {
     this->put("alpha.jrnl", journal());
     auto old_root = journal();
@@ -503,21 +555,28 @@ TYPED_TEST(CatalogContract, DifferentWorkingSetRootsAreFactsAndWithinSetConflict
     const auto conflicted = this->catalog.scan();
     EXPECT_TRUE(has(conflicted.database(db())->problems(), c::ProblemKind::role_conflict));
     EXPECT_EQ(this->catalog.lookup(conflicted, db(), old_root.file).state, c::LookupState::found);
-    EXPECT_EQ(this->catalog.lookup(conflicted, db(), candidate.file).state, c::LookupState::conflicted);
-    EXPECT_EQ(this->catalog.lookup(conflicted, db(), conflict.file, c::LookupPolicy::same_physical_aliases).state,
+    EXPECT_EQ(this->catalog.lookup(conflicted, db(), candidate.file).state,
+              c::LookupState::conflicted);
+    EXPECT_EQ(this->catalog
+                  .lookup(conflicted, db(), conflict.file, c::LookupPolicy::same_physical_aliases)
+                  .state,
               c::LookupState::conflicted);
 }
+
 TYPED_TEST(CatalogContract, PrivateTemporaryUsesCatalogNamingWithoutChangingPublishedFile) {
     const auto header = journal();
-    const c::NamingContext context{c::DatabaseStem::from_text("private"), {header.database, header.unit, header.parents}};
-    const auto made = this->catalog.create_file(context, header, b::Bytes(8, 0), [](auto&, const auto&) {});
+    const c::NamingContext context{c::DatabaseStem::from_text("private"),
+                                   {header.database, header.unit, header.parents}};
+    const auto made =
+        this->catalog.create_file(context, header, b::Bytes(8, 0), [](auto &, const auto &) {});
     const auto original = this->folder.physical(made.name);
-    auto retained = this->catalog.with_temporary_file(context, header, [](auto& file) {
+    auto retained = this->catalog.with_temporary_file(context, header, [](auto &file) {
         file.append(b::view_of("unpublished image"));
         return std::move(file);
     });
     EXPECT_EQ(retained.names(), f::NameCount::none());
-    EXPECT_TRUE(std::ranges::equal(retained.read(Offset::zero(), Count::bytes(17)), b::view_of("unpublished image")));
+    EXPECT_TRUE(std::ranges::equal(retained.read(Offset::zero(), Count::bytes(17)),
+                                   b::view_of("unpublished image")));
     EXPECT_NE(retained.physical(), original);
     EXPECT_EQ(this->folder.physical(made.name), original);
     EXPECT_TRUE(this->folder.leftovers().empty());
@@ -525,10 +584,12 @@ TYPED_TEST(CatalogContract, PrivateTemporaryUsesCatalogNamingWithoutChangingPubl
     auto wrong = context;
     wrong.handle.unit = unit(99);
     bool invoked = false;
-    EXPECT_THROW(this->catalog.with_temporary_file(wrong, header, [&](auto&) { invoked = true; }), c::InvalidHeaderArgument);
+    EXPECT_THROW(this->catalog.with_temporary_file(wrong, header, [&](auto &) { invoked = true; }),
+                 c::InvalidHeaderArgument);
     EXPECT_FALSE(invoked);
     EXPECT_TRUE(this->folder.leftovers().empty());
 }
+
 TYPED_TEST(CatalogContract, ScopedReplacementPreservesCompleteCommonIdentityAndOldPins) {
     this->put("alpha.jrnl", journal());
     this->put("segment", segment());
@@ -537,8 +598,8 @@ TYPED_TEST(CatalogContract, ScopedReplacementPreservesCompleteCommonIdentityAndO
     const auto previous_physical = old.physical();
     const auto inventory = this->catalog.scan();
     const auto observed = *inventory.database(db())->find(segment().file);
-    const auto result = this->catalog.replace_file(inventory, db(), segment().file,
-        [&](auto& candidate, const c::KnownFile& original) {
+    const auto result = this->catalog.replace_file(
+        inventory, db(), segment().file, [&](auto &candidate, const c::KnownFile &original) {
             EXPECT_EQ(original.header, observed.header);
             EXPECT_EQ(original.physical, previous_physical);
             candidate.append(encode(original.header));
@@ -557,34 +618,43 @@ TYPED_TEST(CatalogContract, ScopedReplacementPreservesCompleteCommonIdentityAndO
     EXPECT_EQ(found.metadata->common_bytes, observed.common_bytes);
     EXPECT_TRUE(this->folder.leftovers().empty());
 }
+
 TYPED_TEST(CatalogContract, ScopedReplacementRejectsRewrittenIdentityAndAliasWinner) {
     this->put("alpha.jrnl", journal());
     this->put("segment", segment());
     const auto inventory = this->catalog.scan();
     const auto previous = this->folder.physical(this->name("segment"));
     try {
-        this->catalog.replace_file(inventory, db(), segment().file, [](auto& candidate, const auto& original) {
-            auto changed = original.header;
-            changed.file = fid(99);
-            candidate.append(encode(changed));
-        });
+        this->catalog.replace_file(inventory, db(), segment().file,
+                                   [](auto &candidate, const auto &original) {
+                                       auto changed = original.header;
+                                       changed.file = fid(99);
+                                       candidate.append(encode(changed));
+                                   });
         FAIL();
-    } catch (const f::ReplacementFailed& error) {
-        try { std::rethrow_exception(error.primary()); }
-        catch (const c::ReplacementRefused& refused) { EXPECT_EQ(refused.reason(), c::LookupState::changed); }
+    } catch (const f::ReplacementFailed &error) {
+        try {
+            std::rethrow_exception(error.primary());
+        } catch (const c::ReplacementRefused &refused) {
+            EXPECT_EQ(refused.reason(), c::LookupState::changed);
+        }
         EXPECT_EQ(error.observation().final_name.observed_identity, previous);
     }
     EXPECT_EQ(this->folder.physical(this->name("segment")), previous);
-    TypeParam::named_alias(this->folder, this->path, this->name("segment"), this->name("segment-alias"));
+    TypeParam::named_alias(this->folder, this->path, this->name("segment"),
+                           this->name("segment-alias"));
     bool invoked = false;
     EXPECT_THROW(this->catalog.replace_file(inventory, db(), segment().file,
-        [&](auto&, const auto&) { invoked = true; }), c::ReplacementRefused);
+                                            [&](auto &, const auto &) { invoked = true; }),
+                 c::ReplacementRefused);
     EXPECT_FALSE(invoked);
     EXPECT_TRUE(this->folder.leftovers().empty());
     c::Catalog<typename TestFixture::Traits> independent(this->folder, readers());
-    EXPECT_THROW(independent.replace_file(inventory, db(), segment().file,
-        [](auto&, const auto&) {}), c::InvalidObservation);
+    EXPECT_THROW(
+        independent.replace_file(inventory, db(), segment().file, [](auto &, const auto &) {}),
+        c::InvalidObservation);
 }
+
 TYPED_TEST(CatalogContract, ParentGraphResolvesUnitDomainAndRetainsConflicts) {
     this->put("alpha.jrnl", journal());
     auto child = segment();
@@ -617,6 +687,7 @@ TYPED_TEST(CatalogContract, ParentGraphResolvesUnitDomainAndRetainsConflicts) {
     inventory = this->catalog.scan();
     EXPECT_TRUE(has(inventory.database(db())->problems(), c::ProblemKind::foreign_parent_handle));
 }
+
 TYPED_TEST(CatalogContract, TempAliasDiscountUsesPhysicalIdentityNotTargetHint) {
     this->put("alpha.jrnl", journal());
     auto header = segment();
@@ -638,6 +709,7 @@ TYPED_TEST(CatalogContract, TempAliasDiscountUsesPhysicalIdentityNotTargetHint) 
     EXPECT_FALSE(
         has(inventory.database(db())->problems(), c::ProblemKind::second_name_on_written_file));
 }
+
 TYPED_TEST(CatalogContract, LeftoverOwnershipRequiresValidHeaderAndCanonicalTarget) {
     this->put("alpha.jrnl", journal());
     const auto inventory = this->catalog.scan();
@@ -657,6 +729,7 @@ TYPED_TEST(CatalogContract, LeftoverOwnershipRequiresValidHeaderAndCanonicalTarg
     c::Catalog<typename TestFixture::Traits> independent(this->folder, readers());
     EXPECT_THROW(independent.leftovers_of(inventory, db(), unit()), c::InvalidObservation);
 }
+
 TYPED_TEST(CatalogContract, CreationRejectsIdentityAndParentPolicyBeforeAnyIo) {
     auto header = journal();
     const auto context = c::NamingContext{c::DatabaseStem::from_text("alpha"), {db(), unit(), {}}};
@@ -677,6 +750,7 @@ TYPED_TEST(CatalogContract, CreationRejectsIdentityAndParentPolicyBeforeAnyIo) {
     EXPECT_TRUE(this->folder.entries().empty());
     EXPECT_TRUE(this->folder.leftovers().empty());
 }
+
 // A substitutable Files collaborator records actual requested byte ranges.
 // It forwards exclusively through Files' public memory binding.
 struct ReadRequest {
@@ -684,9 +758,11 @@ struct ReadRequest {
     Count count;
     bool temporary;
 };
+
 struct ReadAudit {
     std::vector<ReadRequest> reads;
 };
+
 class AuditedFile {
     f::MemoryFile actual_;
     std::shared_ptr<ReadAudit> audit_;
@@ -695,66 +771,86 @@ class AuditedFile {
   public:
     AuditedFile(f::MemoryFile actual, std::shared_ptr<ReadAudit> audit, bool temporary)
         : actual_(std::move(actual)), audit_(std::move(audit)), temporary_(temporary) {}
+
     Count length() const {
         return actual_.length();
     }
+
     b::Bytes read(Offset from, Count count) const {
         audit_->reads.push_back({from, count, temporary_});
         return actual_.read(from, count);
     }
+
     void append(b::ByteView bytes) {
         actual_.append(bytes);
     }
+
     void write_at(Offset from, b::ByteView bytes) {
         actual_.write_at(from, bytes);
     }
+
     auto sync() {
         return actual_.sync();
     }
+
     void truncate(Count count) {
         actual_.truncate(count);
     }
+
     auto allocate(Count count) {
         return actual_.allocate(count);
     }
+
     void make_read_only() {
         actual_.make_read_only();
     }
+
     auto physical() const {
         return actual_.physical();
     }
+
     auto names() const {
         return actual_.names();
     }
 };
+
 class AuditedFolder {
   public:
     using file = AuditedFile;
     using lock = f::MemoryFolder::lock;
     f::MemoryFolder actual;
     std::shared_ptr<ReadAudit> audit = std::make_shared<ReadAudit>();
+
     explicit AuditedFolder(f::MemoryFolder folder) : actual(std::move(folder)) {}
+
     auto entries() const {
         return actual.entries();
     }
+
     auto leftovers() const {
         return actual.leftovers();
     }
+
     auto open(const f::FileName &name, f::OpenOptions options = {}) {
         return file(actual.open(name, options), audit, false);
     }
+
     auto open(const f::TemporaryName &name) {
         return file(actual.open(name), audit, true);
     }
+
     auto physical(const f::FileName &name) const {
         return actual.physical(name);
     }
+
     auto physical(const f::TemporaryName &name) const {
         return actual.physical(name);
     }
+
     auto sync() {
         return actual.sync();
     }
+
     template <class Prepare> auto create(const f::FileName &name, Prepare &&prepare) {
         return actual.create(name, [&](auto &underlying) {
             auto wrapped = file(underlying, audit, false);
@@ -762,6 +858,7 @@ class AuditedFolder {
         });
     }
 };
+
 TEST(Bounds, HeaderOnlyReadsTempMetadataAndPreallocationValidation) {
     f::MemoryFolders folders;
     AuditedFolder folder(folders.make(f::FolderPath::from_native("audit")));
@@ -803,6 +900,7 @@ TEST(Bounds, HeaderOnlyReadsTempMetadataAndPreallocationValidation) {
         EXPECT_LE(request.from + request.count, Offset::at(128));
     }
 }
+
 struct DisappearingAccess : c::FileAccess<f::MemoryFolder> {
     static c::OpenedFile<f::MemoryFile> open_read(f::MemoryFolder &folder,
                                                   const f::FileName &name) {
@@ -810,10 +908,12 @@ struct DisappearingAccess : c::FileAccess<f::MemoryFolder> {
         return c::FileAccess<f::MemoryFolder>::open_read(folder, name);
     }
 };
+
 struct DisappearingTraits {
     using folder = f::MemoryFolder;
     using file_access = DisappearingAccess;
 };
+
 TEST(Errors, DisappearingNamesOmittedPermissionErrorsAndCallbackErrorsPropagate) {
     f::MemoryFolders folders;
     auto folder = folders.make(f::FolderPath::from_native("errors"));
@@ -849,13 +949,16 @@ TEST(Errors, DisappearingNamesOmittedPermissionErrorsAndCallbackErrorsPropagate)
     handle.write_at(Offset::zero(), bytes);
     EXPECT_EQ(catalog.lookup(observed, db(), fid()).state, c::LookupState::invalid_header);
 }
+
 TEST(Creation, PreservesPrimaryAndCompoundProviderFailures) {
     f::MemoryFolders folders;
     auto folder = folders.make(f::FolderPath::from_native("failures"));
     c::Catalog<c::CatalogTraits<f::MemoryFolder>> catalog(folder, readers());
     auto header = journal();
     const auto context = c::NamingContext{c::DatabaseStem::from_text("alpha"), {db(), unit(), {}}};
+
     struct BodyError {};
+
     try {
         catalog.create_file(context, header, b::Bytes(8),
                             [](auto &, const auto &) { throw BodyError{}; });
@@ -879,6 +982,7 @@ TEST(Creation, PreservesPrimaryAndCompoundProviderFailures) {
     EXPECT_EQ(folder.leftovers().size(), 1U);
     EXPECT_TRUE(folder.entries().empty());
 }
+
 TYPED_TEST(CatalogContract, MaximumPortableNamesCanBeStaged) {
     const auto stem = c::DatabaseStem::from_text(std::string(64, 'a'));
     auto header = segment();
@@ -888,6 +992,7 @@ TYPED_TEST(CatalogContract, MaximumPortableNamesCanBeStaged) {
     EXPECT_EQ(created.outcome, f::Creation::created);
     EXPECT_EQ(c::name_of(stem, header).text().size(), 157U);
 }
+
 TYPED_TEST(CatalogContract, DuplicateRootAndParentListsRetainAllObservations) {
     this->put("alpha.jrnl", journal());
     auto a = segment();
@@ -914,6 +1019,7 @@ TYPED_TEST(CatalogContract, DuplicateRootAndParentListsRetainAllObservations) {
     EXPECT_TRUE(has(database->problems(), c::ProblemKind::unsupported_parent_count));
     EXPECT_EQ(database->parents_of(unit(2)).lists.size(), 2U);
 }
+
 TEST(Header, ExtensionAndRoleFaultDetailsAreStable) {
     auto header = journal();
     header.common_version.minor = c::MinorVersion::of(4);
@@ -946,6 +1052,7 @@ TEST(Header, ExtensionAndRoleFaultDetailsAreStable) {
     EXPECT_EQ(bad.check, c::HeaderCheck::nil_identity);
     EXPECT_EQ(bad.detail->field, c::HeaderField::working_set);
 }
+
 TEST(Readers, EnforcesEveryLifetimeAndErrorCombination) {
     const auto invoke = [](c::KindMetadata metadata) {
         c::KindReaders registry;
@@ -975,6 +1082,7 @@ TEST(Readers, EnforcesEveryLifetimeAndErrorCombination) {
          {}});
     EXPECT_EQ(damaged.problem->owner_code, c::KindDiagnosticCode::of(9));
 }
+
 TYPED_TEST(CatalogContract, MissingReaderAndUnknownCandidatesAreNeverHealthyDefaults) {
     this->put("alpha.jrnl", journal());
     c::KindReaders registered;
@@ -996,6 +1104,7 @@ TYPED_TEST(CatalogContract, MissingReaderAndUnknownCandidatesAreNeverHealthyDefa
     EXPECT_EQ(inventory.select(c::DatabaseSelector::by_id(db())).state,
               c::SelectionState::selected);
 }
+
 TYPED_TEST(CatalogContract, UnitRootUniquenessIgnoresWorkingSetAndRootRoleRejectsChildJournal) {
     this->put("alpha.jrnl", journal());
     auto root = segment();
@@ -1019,6 +1128,7 @@ TYPED_TEST(CatalogContract, UnitRootUniquenessIgnoresWorkingSetAndRootRoleReject
     EXPECT_FALSE(database->root_journal());
     EXPECT_TRUE(this->catalog.leftovers_of(inventory, db(), unit()).empty());
 }
+
 TEST(Lookup, MutableKindMetadataIsRereadAndCommonIdentityIsStable) {
     f::MemoryFolders folders;
     auto folder = folders.make(f::FolderPath::from_native("mutable"));
@@ -1050,30 +1160,42 @@ TEST(Lookup, MutableKindMetadataIsRereadAndCommonIdentityIsStable) {
     EXPECT_EQ(found.metadata->metadata.lifetime, c::Lifetime::closed);
     EXPECT_EQ(inventory.database(db())->find(fid(11))->metadata.lifetime, c::Lifetime::written);
 }
+
 TEST(Replacement, CandidateKindMustRemainAdmittedBeforeAtomicInstallation) {
     f::MemoryFolders folders;
     auto folder = folders.make(f::FolderPath::from_native("replacement-kind"));
     c::KindReaders owner;
     owner.add(descriptor(c::FileKind::journal()), written);
-    owner.add(descriptor(c::FileKind::segment()), [](const auto&, b::ByteView private_bytes) -> c::KindMetadata {
-        if (private_bytes.front() == 0) { return {c::KindCheck::good, {}, c::Lifetime::written, {}}; }
-        return {c::KindCheck::damaged, c::KindProblem{c::KindIssue::invalid_value, {}, {}}, {}, {}};
-    });
+    owner.add(descriptor(c::FileKind::segment()),
+              [](const auto &, b::ByteView private_bytes) -> c::KindMetadata {
+                  if (private_bytes.front() == 0) {
+                      return {c::KindCheck::good, {}, c::Lifetime::written, {}};
+                  }
+                  return {c::KindCheck::damaged,
+                          c::KindProblem{c::KindIssue::invalid_value, {}, {}},
+                          {},
+                          {}};
+              });
     c::Catalog<c::CatalogTraits<f::MemoryFolder>> catalog(folder, std::move(owner));
-    folder.create(f::FileName::from_native("alpha.jrnl"), [](auto& file) { file.append(encode(journal())); });
+    folder.create(f::FileName::from_native("alpha.jrnl"),
+                  [](auto &file) { file.append(encode(journal())); });
     const auto target = f::FileName::from_native("segment");
-    folder.create(target, [](auto& file) { file.append(encode(segment())); });
+    folder.create(target, [](auto &file) { file.append(encode(segment())); });
     const auto previous = folder.physical(target);
     const auto inventory = catalog.scan();
     try {
-        catalog.replace_file(inventory, db(), segment().file, [](auto& candidate, const auto& original) {
-            candidate.append(encode(original.header));
-            candidate.write_at(original.layout.kind.from, b::Bytes{1});
-        });
+        catalog.replace_file(inventory, db(), segment().file,
+                             [](auto &candidate, const auto &original) {
+                                 candidate.append(encode(original.header));
+                                 candidate.write_at(original.layout.kind.from, b::Bytes{1});
+                             });
         FAIL();
-    } catch (const f::ReplacementFailed& error) {
-        try { std::rethrow_exception(error.primary()); }
-        catch (const c::ReplacementRefused& refused) { EXPECT_EQ(refused.reason(), c::LookupState::invalid_header); }
+    } catch (const f::ReplacementFailed &error) {
+        try {
+            std::rethrow_exception(error.primary());
+        } catch (const c::ReplacementRefused &refused) {
+            EXPECT_EQ(refused.reason(), c::LookupState::invalid_header);
+        }
     }
     EXPECT_EQ(folder.physical(target), previous);
     EXPECT_TRUE(folder.leftovers().empty());

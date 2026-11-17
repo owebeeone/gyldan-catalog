@@ -1,5 +1,6 @@
 #include <gyldan/catalog/catalog.h>
 int other();
+
 int main() {
     gyldan::files::MemoryFolders folders;
     auto folder = folders.make(gyldan::files::FolderPath::from_native("catalog-consumer"));

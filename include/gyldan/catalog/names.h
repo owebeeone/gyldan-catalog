@@ -7,6 +7,7 @@
 namespace gyldan::catalog {
 class DatabaseStem {
     std::string text_;
+
     explicit DatabaseStem(std::string text) : text_(std::move(text)) {}
 
   public:
@@ -32,26 +33,32 @@ class DatabaseStem {
         }
         return DatabaseStem(std::string(text));
     }
+
     std::string_view text() const noexcept {
         return text_;
     }
+
     friend auto operator<=>(const DatabaseStem &, const DatabaseStem &) = default;
 };
+
 class GeneratedName {
     std::string text_;
 
   public:
     explicit GeneratedName(std::string text) : text_(std::move(text)) {}
+
     std::string_view text() const noexcept {
         return text_;
     }
 };
+
 namespace detail {
 inline std::string compact_uuid(base::Uuid uuid) {
     auto text = uuid.text();
     text.erase(std::remove(text.begin(), text.end(), '-'), text.end());
     return text;
 }
+
 inline std::string segment_text(SegmentNumber number) {
     constexpr std::string_view hex = "0123456789abcdef";
     std::string result(16, '0');
@@ -63,6 +70,7 @@ inline std::string segment_text(SegmentNumber number) {
     return result;
 }
 } // namespace detail
+
 inline GeneratedName name_of(const DatabaseStem &stem, const CommonHeader &header) {
     auto result = std::string(stem.text());
     if (header.role == FileRole::root_journal) {
@@ -86,21 +94,30 @@ inline GeneratedName name_of(const DatabaseStem &stem, const CommonHeader &heade
     }
     throw InvalidHeaderArgument(HeaderArgumentFault::bad_role);
 }
+
 // Infer a naming hint only when the complete owner-controlled rendering agrees
 // with this exact header. Filenames never override persisted identities.
-inline std::optional<DatabaseStem> stem_of(const CommonHeader& header, std::string_view filename) {
+inline std::optional<DatabaseStem> stem_of(const CommonHeader &header, std::string_view filename) {
     constexpr std::string_view marker = "stem";
     try {
         const auto rendered = name_of(DatabaseStem::from_text(marker), header);
         const auto suffix = rendered.text().substr(marker.size());
-        if (!filename.ends_with(suffix) || filename.size() <= suffix.size()) { return std::nullopt; }
+        if (!filename.ends_with(suffix) || filename.size() <= suffix.size()) {
+            return std::nullopt;
+        }
         auto stem = DatabaseStem::from_text(filename.substr(0, filename.size() - suffix.size()));
-        if (name_of(stem, header).text() != filename) { return std::nullopt; }
+        if (name_of(stem, header).text() != filename) {
+            return std::nullopt;
+        }
         return stem;
-    } catch (const InvalidName&) { return std::nullopt; }
-      catch (const InvalidHeaderArgument&) { return std::nullopt; }
+    } catch (const InvalidName &) {
+        return std::nullopt;
+    } catch (const InvalidHeaderArgument &) {
+        return std::nullopt;
+    }
 }
 enum class LockPurpose { writer, seal_job, maintenance };
+
 inline GeneratedName lock_file_of(DatabaseId database, UnitId unit,
                                   LockPurpose purpose = LockPurpose::writer) {
     std::string token;
@@ -120,12 +137,16 @@ inline GeneratedName lock_file_of(DatabaseId database, UnitId unit,
     return GeneratedName(".gyldan-" + detail::compact_uuid(database.uuid()) + "-" +
                          detail::compact_uuid(unit.uuid()) + "-" + token + ".lock");
 }
+
 inline GeneratedName open_lock_file_of(DatabaseId database) {
     return GeneratedName(".gyldan-" + detail::compact_uuid(database.uuid()) + "-open.lock");
 }
+
 namespace detail {
 inline bool operational_name(std::string_view text) {
-    if (text == "logs") { return true; } // Shared's diagnostic directory, never a database file.
+    if (text == "logs") {
+        return true;
+    } // Shared's diagnostic directory, never a database file.
     constexpr std::size_t prefix = 8;
     constexpr std::size_t uuid_chars = 32;
     const auto uuid_text = [](std::string_view value) {
@@ -149,11 +170,13 @@ inline bool operational_name(std::string_view text) {
     return text == "-writer.lock" || text == "-seal.lock" || text == "-maintenance.lock";
 }
 } // namespace detail
+
 struct HandleIdentity {
     DatabaseId database;
     UnitId unit;
     std::vector<UnitId> parents;
 };
+
 struct NamingContext {
     DatabaseStem stem;
     HandleIdentity handle;
