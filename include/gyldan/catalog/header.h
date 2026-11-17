@@ -65,6 +65,18 @@ inline bool role_agrees(FileKind kind, FileRole role) {
 }
 } // namespace detail
 
+// Streaming kind owners may request only this validated, bounded remainder.
+// A successful prefix is not yet a trusted identity or a complete header.
+struct HeaderProbe {
+    HeaderRead result;
+    std::optional<base::ByteCount> required;
+};
+inline HeaderProbe probe_header(base::ByteView prefix, const KindRegistry& registry) {
+    auto result = detail::prefix_check(prefix, registry);
+    if (result.check != HeaderCheck::good) { return {std::move(result), {}}; }
+    return {std::move(result), base::ByteCount::bytes(detail::get(prefix, 20, 4))};
+}
+
 inline HeaderRead read_header(base::ByteView bytes, const KindRegistry &registry) {
     using namespace detail;
     auto prefix = prefix_check(bytes, registry);

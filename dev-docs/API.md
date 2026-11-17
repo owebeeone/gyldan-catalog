@@ -477,3 +477,10 @@ Descriptor-only add deliberately permits a missing reader; an accidentally
 empty callable passed to the callable overload raises empty_reader.
 The pure codec does not raise unsupported_parent_count for an otherwise
 canonical list; that creation-policy refusal belongs to create_file.
+
+## Bounded streaming header probe
+
+probe_header(prefix, registry) exposes the existing pure prefix check to kind
+owners. Its result includes a validated, bounded required byte count only on
+success. It establishes no trusted identity; read_header validates the complete
+common envelope. Mapped uses this public seam without decoding Catalog offsets.
