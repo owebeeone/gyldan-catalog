@@ -283,6 +283,21 @@ template <class Traits> class Catalog {
                 outcome == files::Creation::created ? std::optional(header.file) : std::nullopt};
     }
     template<class Prepare>
+        requires files::TemporaryFolder<folder>
+            && std::invocable<Prepare&, file&>
+            && (!std::is_reference_v<std::invoke_result_t<Prepare&, file&>>)
+            && (std::is_void_v<std::invoke_result_t<Prepare&, file&>>
+                || std::move_constructible<std::invoke_result_t<Prepare&, file&>>)
+    std::invoke_result_t<Prepare&, file&> with_temporary_file(const NamingContext& context,
+        const CommonHeader& header, Prepare&& prepare) {
+        if (context.handle.database != header.database || context.handle.unit != header.unit
+            || context.handle.parents != header.parents) {
+            throw InvalidHeaderArgument(HeaderArgumentFault::identity_mismatch);
+        }
+        const auto target = Access::name_from_ascii(name_of(context.stem, header).text());
+        return folder_.with_temporary_file(target, std::forward<Prepare>(prepare));
+    }
+    template<class Prepare>
         requires files::ReplaceableFolder<folder>
             && std::same_as<std::invoke_result_t<Prepare&, file&, const KnownFile&>, void>
     files::ReplacementReport replace_file(const Inventory& inventory, DatabaseId database_id,

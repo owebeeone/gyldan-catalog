@@ -128,3 +128,13 @@ and owner-kind admission before atomic installation. The underlying Files
 replacement route additionally passes its complete 56-check suite on this
 Windows NTFS host and WSL GCC 14.3 Debug; the new route still needs GCI evidence
 on the other native environments.
+
+The private temporary-file naming wrapper subsequently passes the complete
+**53/53** checks on Windows MSVC 19.44 Debug (`build/alias-agent`) and WSL
+GCC 14.3 Debug (`build/temporary-agent-wsl`). Memory/native cases derive the
+private target hint through Catalog, return moved file ownership after unlink,
+retain the published target's physical identity, and reject mismatched naming
+identity before invoking the callback. Source rules, isolated headers and
+source/install consumers pass. The underlying Files 63-check suite proves
+actual writable mapped pins survive unlink on these Windows NTFS and WSL
+native bindings; the remaining native matrix is still pending.

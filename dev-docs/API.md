@@ -398,6 +398,14 @@ and coordinates cannot change. Candidate refusal is preserved as the primary of
 installed target is deleted after a failed namespace barrier. See Files'
 [staged replacement contract](../../gyldan-files/dev-docs/STAGED_REPLACEMENT_API.md).
 
+`with_temporary_file(naming_context, common_header, callback)` requires Files'
+optional TemporaryFolder capability. It verifies the supplied database/unit/
+parent identity and derives the target naming hint through Catalog's `name_of`.
+It then delegates to Files' owned, unlinked temporary-file operation. The
+callback writes the private image and can return moved file/mapping ownership.
+Catalog neither publishes a name nor adds a header or durability promise to
+this private intermediate. Files' exact TemporaryFileFailed evidence propagates.
+
 leftovers_of is explicit administration, not part of scan. The caller must
 hold the unit writer exclusion and establish creator quiescence under CAT-65;
 catalog neither guesses from PID/age nor acquires a lock. It filters provider

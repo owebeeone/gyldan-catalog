@@ -507,6 +507,28 @@ TYPED_TEST(CatalogContract, DifferentWorkingSetRootsAreFactsAndWithinSetConflict
     EXPECT_EQ(this->catalog.lookup(conflicted, db(), conflict.file, c::LookupPolicy::same_physical_aliases).state,
               c::LookupState::conflicted);
 }
+TYPED_TEST(CatalogContract, PrivateTemporaryUsesCatalogNamingWithoutChangingPublishedFile) {
+    const auto header = journal();
+    const c::NamingContext context{c::DatabaseStem::from_text("private"), {header.database, header.unit, header.parents}};
+    const auto made = this->catalog.create_file(context, header, b::Bytes(8, 0), [](auto&, const auto&) {});
+    const auto original = this->folder.physical(made.name);
+    auto retained = this->catalog.with_temporary_file(context, header, [](auto& file) {
+        file.append(b::view_of("unpublished image"));
+        return std::move(file);
+    });
+    EXPECT_EQ(retained.names(), f::NameCount::none());
+    EXPECT_TRUE(std::ranges::equal(retained.read(Offset::zero(), Count::bytes(17)), b::view_of("unpublished image")));
+    EXPECT_NE(retained.physical(), original);
+    EXPECT_EQ(this->folder.physical(made.name), original);
+    EXPECT_TRUE(this->folder.leftovers().empty());
+    EXPECT_EQ(this->folder.entries(), std::vector{made.name});
+    auto wrong = context;
+    wrong.handle.unit = unit(99);
+    bool invoked = false;
+    EXPECT_THROW(this->catalog.with_temporary_file(wrong, header, [&](auto&) { invoked = true; }), c::InvalidHeaderArgument);
+    EXPECT_FALSE(invoked);
+    EXPECT_TRUE(this->folder.leftovers().empty());
+}
 TYPED_TEST(CatalogContract, ScopedReplacementPreservesCompleteCommonIdentityAndOldPins) {
     this->put("alpha.jrnl", journal());
     this->put("segment", segment());
