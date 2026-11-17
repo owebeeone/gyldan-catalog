@@ -1,10 +1,59 @@
 # Catalog implementation validation
 
+## Current Shared-handoff provider evidence
+
+Audit updated 18 November 2026. The archived standalone Catalog suite passed
+**53 tests in Debug and 53 in Release on all eleven normal profiles**:
+Windows 10 and 11 on NTFS/ReFS, WSL GCC 14.3.0 and Clang 18.1.8 on ext4,
+native ARM64 macOS, x86-64 macOS through Rosetta, and native ARM64 Raspberry Pi
+GCC 14.2.0 with ext4, XFS and Btrfs fixtures. The audit accepted **22 fresh
+JUnit files and 1,166 tests**, with zero failures, errors or skips. Rosetta
+executes on Apple Silicon, not separate native Intel hardware; the current Mac
+profiles do not assert a filesystem type.
+
+Pi primary builds ran once per configuration on XFS. The same verified primary
+artifacts then executed the **complete unfiltered Debug and Release CTest suite
+on actual ext4 and Btrfs fixtures**; these are runtime filesystem qualifications,
+not separate primary compilations. Source rules and both consumer tests run in
+every phase, including their normal nested configure/build/test checks. The
+proofs bind source, compiler, flags, primary binaries, installed-file origins
+and before/after hashes, with separate fresh XML for every execution.
+
+Pi work ran serially with one compiler/test job, Debug `-g1` symbols and
+assertions retained, no `-pipe`, and compiler intermediates/build caches on
+XFS. Runtime `TMPDIR` and the expected-filesystem variable select the real
+ext4/XFS/Btrfs mount; no other effective compiler/runtime environment changes
+are admitted. Process-only descriptor limits are recorded (actual soft 4096,
+hard 524288); no global limit was changed. The pinned private toolchain SHA is
+`2cdcbd014362a63ddc4a1cf04d7d0a88f8c63e1cb69857cf2e52423bf7889958`.
+
+These results qualify the immutable 18-repository, 697-file source capsule
+`bfdf2b78bf05ebbffd1ba30e2c9b8b59fcc452be6136c0425558627db8f5366a`, capture
+`20261117-192820-i3ens2ni`. Non-Pi evidence is under
+`~/.gci/runs/providers-non-pi-akd661_k/gyldan-catalog/`; Pi evidence is under
+`~/.gci/runs/providers-pi-reuse-20261117-233713-_m_b9jvb/gyldan-catalog/`.
+The independent aggregate audit is
+`gyldan-shared/build/private.gci/audits/providers-BFDF-final-01/qualification.json`:
+**88 XML files, 5,918 tests, zero failures, errors or skips** across the four
+providers. All 615 entries in the 17 non-Shared members are byte/mode-identical
+to Shared D and the one-test-only derived Shared E capsule. The exact hashes,
+projection and matrix are in
+[Shared validation](../../gyldan-shared/dev-docs/Validation.md#standalone-provider-gci).
+
+Later workspace logging/dependency edits are **not qualified by these archived
+results**. Earlier Pi or sanitizer results below retain their checkpoint scope;
+no current provider sanitizer result is claimed here. Windows durable recursive
+directory creation remains an explicit Files capability limit; tests using
+precreated directories do not remove it. Controlled faults/process exits do
+not establish device power-cut survival. No GitHub Actions were run or checked.
+
+## Earlier checkpoint evidence
+
 17 November 2026. The generic catalog implementation passes all 37 checks in
 Debug and Release across eleven environments, plus WSL Clang ASan/UBSan.
 The required Files portability fixes are included and regression-tested.
 
-## Implemented surface
+### Implemented surface
 
 Public headers are under include/gyldan/catalog:
 
@@ -23,7 +72,7 @@ operations. Path value construction/comparison occurs only in the name adapter.
 No preprocessor conditionals appear in catalog C++. The target is header-only,
 requires C++23 and exports as gyldan::catalog.
 
-## Test coverage
+### Test coverage
 
 The same typed conformance suite runs over the public Files memory and native
 bindings. It includes golden CRC/header fixtures, truncation and first-fault
@@ -49,7 +98,7 @@ CMake checks include isolated public headers, the shared source-rule checker,
 a multi-translation-unit consumer, and both subdirectory and installed-package
 consumers. No test is disabled or skipped.
 
-## Integration status and limits
+### Integration status and limits
 
 The original temporary inspection gap is resolved by public
 physical(TemporaryName) and forced-read-only open(TemporaryName). Catalog uses
@@ -67,7 +116,7 @@ headers explicitly; they do not claim to implement those formats. Device
 power-loss guarantees and other existing Files acceptance limits remain in
 that provider's validation report. These are functional conformance results.
 
-## Final parallel GCI matrix
+### Final parallel GCI matrix
 
 | Environments | Compiler | Debug | Release |
 | --- | --- | --- | --- |
@@ -98,7 +147,7 @@ the independently tested Files source. Snapshot differences are documentation.
 The Pi targets ran after the Files Pi builds to avoid oversubscribing one Pi;
 independent targets were dispatched in parallel through GCI throughout.
 
-## Before-fix evidence
+### Before-fix evidence
 
 Earlier Debug and Release runs reproduced the staging expansion bug on every
 native platform: 36/37 on Pi/macOS/WSL and 34/37 on Windows. Those red results
@@ -106,7 +155,7 @@ were not waived. The corresponding private reports are
 20261117-093632-ybl9_08c and 20261117-094019-iq676v_0; the original sanitizer
 report is 20261117-094131-1tza4d3i. The final green runs above supersede them.
 
-## Shared integration extensions, 17 November 2026
+### Shared integration extensions, 17 November 2026
 
 The explicit same-physical alias lookup policy, typed-header stem inference,
 and `(UnitId, WorkingSetId)` root-role scope pass all **46/46** Catalog checks
