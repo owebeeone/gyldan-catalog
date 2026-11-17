@@ -118,9 +118,11 @@ root-journal filename selects from that catalogue; it does not avoid the scan.
 ### Kinds of file
 
 - **CAT-20.** The kinds are: a journal, a segment, and a root file, which
-  holds what is current for one unit. A unit has at most one root file
-  (CAT-22), so a database with several units can have several, one for each
-  unit. The journal kind is gyldan-journal's, and the segment and root kinds
+  holds what is current for one unit's working set. A unit has at most one
+  root file per WorkingSetId (CAT-22). Previous and candidate working sets may
+  coexist as directory facts; selecting their active incarnation belongs to
+  gyldan-mapped's lineage contract and its caller. The journal kind is
+  gyldan-journal's, and the segment and root kinds
   are gyldan-mapped's; each owner defines its kind's own header (CAT-14).
   New kinds can be added without changing the fixed part.
 - **CAT-21.** The direct-parent graph of handles is acyclic. A handle cannot
@@ -499,7 +501,7 @@ All on a folder in memory, and a selection again on disk.
   reparenting or common-header rewrite after naming is rejected. Segment
   object pointers, including forward references, do not create ancestry edges.
 - Each problem of CAT-41 set up and reported, and nothing else reported. Among
-  them: two root files of one unit, reported with both and neither chosen;
+  them: two root files of one unit and working set, reported with both and neither chosen;
   parent handles whose ancestry leads back to where it started.
 - CAT-43: a file with a damaged header, one of an unknown kind and one of an
   unknown major version are reported for the folder and for no database.

@@ -36,6 +36,10 @@ struct NativeNames {
     }
 };
 } // namespace detail
+inline std::optional<DatabaseStem> stem_of(const CommonHeader& header, const files::FileName& name) {
+    const auto ascii = detail::NativeNames::ascii_name(name);
+    return ascii ? stem_of(header, std::string_view(*ascii)) : std::nullopt;
+}
 template <files::Folder Folder> struct FileAccess : detail::NativeNames {
     static OpenedFile<typename Folder::file> open_read(Folder &folder,
                                                        const files::FileName &name) {

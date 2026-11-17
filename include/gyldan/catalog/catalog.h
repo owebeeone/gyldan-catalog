@@ -4,6 +4,17 @@
 
 namespace gyldan::catalog {
 enum class LookupState { found, unknown_file, missing, conflicted, changed, invalid_header };
+// Strict lookup preserves unique-name observation semantics. The explicit
+// read-only policy may coalesce names only after proving one physical identity
+// and identical validated common envelopes; diagnostics remain untouched.
+enum class LookupPolicy { strict, same_physical_aliases };
+class ReplacementRefused : public std::logic_error {
+    LookupState reason_;
+public:
+    explicit ReplacementRefused(LookupState reason)
+        : std::logic_error("catalog replacement refused"), reason_(reason) {}
+    LookupState reason() const noexcept { return reason_; }
+};
 template <class File> struct LookupResult {
     LookupState state;
     std::optional<OpenedFile<File>> opened;
@@ -179,49 +190,72 @@ template <class Traits> class Catalog {
         return {std::move(inventory), std::move(selection)};
     }
     LookupResult<file> lookup(const Inventory &inventory, DatabaseId database_id,
-                              FileId file_id) const {
+                              FileId file_id, LookupPolicy policy = LookupPolicy::strict) const {
         check_scope(inventory);
         const auto *database = inventory.database(database_id);
         if (!database) {
             return {LookupState::unknown_file};
         }
-        auto observed = database->find(file_id);
-        if (!observed) {
-            const auto present = std::ranges::any_of(
-                database->files(), [&](const auto &item) { return item.header.file == file_id; });
-            return {present ? LookupState::conflicted : LookupState::unknown_file};
+        std::vector<const KnownFile *> observations;
+        for (const auto &item : database->files()) {
+            if (item.header.file == file_id) { observations.push_back(&item); }
+        }
+        if (observations.empty()) { return {LookupState::unknown_file}; }
+        const auto *observed = observations.front();
+        if (policy == LookupPolicy::strict && observations.size() != 1) {
+            return {LookupState::conflicted};
+        }
+        for (const auto *alias : observations) {
+            if (alias->physical != observed->physical || alias->common_bytes != observed->common_bytes) {
+                return {LookupState::conflicted};
+            }
         }
         for (const auto &problem : database->problems()) {
             if ((problem.kind == ProblemKind::role_conflict ||
                  problem.kind == ProblemKind::coordinate_conflict ||
                  problem.kind == ProblemKind::role_owner_mismatch) &&
                 std::ranges::find(problem.files, file_id) != problem.files.end()) {
+                // Inventory deliberately reports aliases as role/coordinate
+                // conflicts too. Ignore only that exact one-identity group,
+                // never a genuinely competing role or malformed owner.
+                if (policy == LookupPolicy::same_physical_aliases && observations.size() > 1
+                    && problem.kind != ProblemKind::role_owner_mismatch && problem.files.size() == 1) {
+                    continue;
+                }
                 return {LookupState::conflicted};
             }
         }
-        std::optional<OpenedFile<file>> opened;
-        std::optional<Read> read;
-        try {
-            opened.emplace(Access::open_read(folder_, observed->name));
-            if (opened->physical != observed->physical) {
+        std::optional<OpenedFile<file>> selected;
+        std::optional<KnownFile> fresh;
+        for (const auto *alias : observations) {
+            std::optional<OpenedFile<file>> opened;
+            std::optional<Read> read;
+            try {
+                opened.emplace(Access::open_read(folder_, alias->name));
+                if (opened->physical != alias->physical) { return {LookupState::changed}; }
+                read.emplace(bounded_read(opened->file));
+            } catch (const files::NotFound &) {
+                return {LookupState::missing};
+            }
+            if (read->result.check != HeaderCheck::good) {
+                return {LookupState::invalid_header, {}, {}, std::move(read->result)};
+            }
+            const auto common = static_cast<std::size_t>(detail::raw(read->result.layout->common.count));
+            if (common != alias->common_bytes.size()
+                || !std::equal(alias->common_bytes.begin(), alias->common_bytes.end(), read->bytes.begin())) {
                 return {LookupState::changed};
             }
-            read.emplace(bounded_read(opened->file));
-        } catch (const files::NotFound &) {
-            return {LookupState::missing};
+            auto checked = known(alias->name, opened->physical, opened->names, *read);
+            if (!selected) {
+                selected = std::move(opened);
+                fresh = std::move(checked);
+            } else if (checked.metadata.check != fresh->metadata.check
+                       || checked.metadata.lifetime != fresh->metadata.lifetime
+                       || checked.metadata.closed_contents != fresh->metadata.closed_contents) {
+                return {LookupState::changed};
+            }
         }
-        if (read->result.check != HeaderCheck::good) {
-            return {LookupState::invalid_header, {}, {}, std::move(read->result)};
-        }
-        const auto common =
-            static_cast<std::size_t>(detail::raw(read->result.layout->common.count));
-        if (common != observed->common_bytes.size() ||
-            !std::equal(observed->common_bytes.begin(), observed->common_bytes.end(),
-                        read->bytes.begin())) {
-            return {LookupState::changed};
-        }
-        auto fresh = known(observed->name, opened->physical, opened->names, *read);
-        return {LookupState::found, std::move(opened), std::move(fresh)};
+        return {LookupState::found, std::move(selected), std::move(fresh)};
     }
     template <class WriteBody>
         requires std::same_as<std::invoke_result_t<WriteBody &, file &, const HeaderLayout &>, void>
@@ -247,6 +281,36 @@ template <class Traits> class Catalog {
         });
         return {outcome, std::move(name), encoded.layout,
                 outcome == files::Creation::created ? std::optional(header.file) : std::nullopt};
+    }
+    template<class Prepare>
+        requires files::ReplaceableFolder<folder>
+            && std::same_as<std::invoke_result_t<Prepare&, file&, const KnownFile&>, void>
+    files::ReplacementReport replace_file(const Inventory& inventory, DatabaseId database_id,
+                                           FileId file_id, Prepare&& prepare) {
+        auto opened = lookup(inventory, database_id, file_id, LookupPolicy::strict);
+        if (opened.state != LookupState::found) { throw ReplacementRefused(opened.state); }
+        const auto observed = *opened.metadata;
+        if (observed.names.has_other_names()) { throw ReplacementRefused(LookupState::conflicted); }
+        if (observed.metadata.check != KindCheck::good) { throw ReplacementRefused(LookupState::invalid_header); }
+        return folder_.replace(observed.name, observed.physical, [&](file& candidate) {
+            // The owner supplies a complete image. Catalog alone revalidates
+            // its envelope, retaining exact original opaque common bytes.
+            std::invoke(prepare, candidate, std::as_const(observed));
+            const auto read = bounded_read(candidate);
+            if (read.result.check != HeaderCheck::good) { throw ReplacementRefused(LookupState::invalid_header); }
+            const auto common = static_cast<std::size_t>(detail::raw(read.result.layout->common.count));
+            if (common != observed.common_bytes.size() || *read.result.header != observed.header
+                || read.result.layout->common.from != observed.layout.common.from
+                || read.result.layout->common.count != observed.layout.common.count
+                || read.result.layout->kind.from != observed.layout.kind.from
+                || read.result.layout->kind.count != observed.layout.kind.count
+                || read.result.layout->body != observed.layout.body
+                || !std::equal(observed.common_bytes.begin(), observed.common_bytes.end(), read.bytes.begin())) {
+                throw ReplacementRefused(LookupState::changed);
+            }
+            const auto checked = known(observed.name, candidate.physical(), candidate.names(), read);
+            if (checked.metadata.check != KindCheck::good) { throw ReplacementRefused(LookupState::invalid_header); }
+        });
     }
     std::vector<files::Leftover> leftovers_of(const Inventory &inventory, DatabaseId database_id,
                                               UnitId unit) const {

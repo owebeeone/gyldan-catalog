@@ -105,3 +105,26 @@ native platform: 36/37 on Pi/macOS/WSL and 34/37 on Windows. Those red results
 were not waived. The corresponding private reports are
 20261117-093632-ybl9_08c and 20261117-094019-iq676v_0; the original sanitizer
 report is 20261117-094131-1tza4d3i. The final green runs above supersede them.
+
+## Shared integration extensions, 17 November 2026
+
+The explicit same-physical alias lookup policy, typed-header stem inference,
+and `(UnitId, WorkingSetId)` root-role scope pass all **46/46** Catalog checks
+on MSVC 19.44 Debug in `build/alias-agent`. This includes native hard links and
+Memory bindings, distinct physical duplicate refusal, replaced-alias/common
+header checks, original-observation scope, within-set root conflicts, isolated
+public headers, source rules, and source/install consumers.
+
+Run native long-name fixtures with the ordinary temporary-directory prefix.
+The Windows sandbox's much longer redirected prefix exceeded the native
+fixture path limit in two existing staging-name cases; both pass with standard
+native paths, as does the complete 46-check run. These local extension results
+do not replace the earlier, separately identified cross-platform matrix above.
+
+The subsequent scoped staged-replacement extension passes the complete
+**51/51** checks on MSVC 19.44 Debug in `build/alias-agent`. It validates exact
+common identity and layout, retained old physical pins, fresh alias refusal,
+and owner-kind admission before atomic installation. The underlying Files
+replacement route additionally passes its complete 56-check suite on this
+Windows NTFS host and WSL GCC 14.3 Debug; the new route still needs GCI evidence
+on the other native environments.

@@ -443,12 +443,13 @@ struct InventoryBuilder {
         }
         std::map<UnitId, std::vector<UnitId>> edges;
         for (const auto &[unit, items] : units) {
-            std::vector<const KnownFile *> roots, journals;
+            std::map<WorkingSetId, std::vector<const KnownFile *>> roots;
+            std::vector<const KnownFile *> journals;
             const auto parents = normalized(items.front()->header.parents);
             bool disagreement = false;
             for (const auto *file : items) {
                 if (file->header.role == FileRole::unit_root) {
-                    roots.push_back(file);
+                    roots[*file->header.coordinates.working_set()].push_back(file);
                 }
                 if (file->header.role == FileRole::unit_journal ||
                     file->header.role == FileRole::root_journal) {
@@ -489,8 +490,9 @@ struct InventoryBuilder {
             if (disagreement) {
                 report(ProblemKind::parent_list_conflict, items);
             }
-            if (roots.size() > 1) {
-                report(ProblemKind::role_conflict, roots);
+            for (const auto& [working_set, candidates] : roots) {
+                static_cast<void>(working_set);
+                if (candidates.size() > 1) { report(ProblemKind::role_conflict, candidates); }
             }
             if (journals.size() > 1) {
                 report(ProblemKind::role_conflict, journals);

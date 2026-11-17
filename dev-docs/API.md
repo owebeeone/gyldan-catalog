@@ -46,6 +46,11 @@ APIs. The new envelope is not declared binary-compatible with probe files.
   std::string_view. It is converted once to files::FileName through the selected
   access adapter; pure naming needs no native-path constructor or platform API.
 
+`stem_of(CommonHeader, string_view)` and `stem_of(CommonHeader, FileName)`
+return an optional naming hint only when the complete `name_of` rendering for
+that typed header matches the observed name. Renamed files remain valid members;
+this helper neither parses another component's names nor changes header identity.
+
 `CommonHeader` is an owning runtime value with these fields:
 
 ```cpp
@@ -308,10 +313,13 @@ public:
     explicit Catalog(folder&, KindReaders);
     Inventory scan() const;
     ScanSelection scan_and_select(const DatabaseSelector&) const;
-    LookupResult<file> lookup(const Inventory&, DatabaseId, FileId) const;
+    LookupResult<file> lookup(const Inventory&, DatabaseId, FileId,
+                            LookupPolicy = LookupPolicy::strict) const;
     template<class WriteBody>
     Created create_file(const NamingContext&, const CommonHeader&,
                         base::ByteView kind_header, WriteBody&&);
+    template<class Prepare>
+    files::ReplacementReport replace_file(const Inventory&, DatabaseId, FileId, Prepare&&);
     std::vector<files::Leftover> leftovers_of(const Inventory&, DatabaseId, UnitId) const;
 };
 ```
@@ -364,6 +372,31 @@ replacement with identical persisted UUIDs but another physical file is
 changed; it is not silently accepted. Mutable kind metadata may legitimately
 change and is read anew. Duplicate FileId/target role or coordinate conflicts
 return conflicted, not a selected file. IoError propagates unchanged.
+
+`LookupPolicy::same_physical_aliases` is an explicit read-only relaxation.
+Several observed names for one FileId may be coalesced only if every captured
+physical identity and validated common envelope agrees. Lookup reopens every
+observed alias read-only, rechecks its physical/common identity and kind metadata,
+and retains the original Catalog observation scope. Distinct physical files,
+changed aliases and genuine competing roles/coordinates still refuse. Inventory
+names and all duplicate/alias diagnostics remain intact; strict is the default.
+
+Unit-root role uniqueness is scoped to `(UnitId, WorkingSetId)`. Old and candidate
+working sets may coexist as observations; selecting an active incarnation belongs
+to the caller's lineage policy. Different physical roots within one working set
+still produce role conflicts, and same-physical aliases retain their diagnostics.
+
+`replace_file` requires a Files ReplaceableFolder and caller-held unit/maintenance
+exclusion. It first performs strict scoped lookup and refuses actual multiple
+names or bad kind metadata with `ReplacementRefused::reason()` (LookupState).
+Its callback receives `(File&, const KnownFile&)` and writes a complete image
+using the format owner's public codec. Catalog then checks the bounded envelope,
+exact original common bytes, header/layout and good kind metadata before Files
+syncs and atomically replaces the expected physical target. The persisted FileId
+and coordinates cannot change. Candidate refusal is preserved as the primary of
+`files::ReplacementFailed`; no old target is removed before installation and no
+installed target is deleted after a failed namespace barrier. See Files'
+[staged replacement contract](../../gyldan-files/dev-docs/STAGED_REPLACEMENT_API.md).
 
 leftovers_of is explicit administration, not part of scan. The caller must
 hold the unit writer exclusion and establish creator quiescence under CAT-65;

@@ -86,6 +86,20 @@ inline GeneratedName name_of(const DatabaseStem &stem, const CommonHeader &heade
     }
     throw InvalidHeaderArgument(HeaderArgumentFault::bad_role);
 }
+// Infer a naming hint only when the complete owner-controlled rendering agrees
+// with this exact header. Filenames never override persisted identities.
+inline std::optional<DatabaseStem> stem_of(const CommonHeader& header, std::string_view filename) {
+    constexpr std::string_view marker = "stem";
+    try {
+        const auto rendered = name_of(DatabaseStem::from_text(marker), header);
+        const auto suffix = rendered.text().substr(marker.size());
+        if (!filename.ends_with(suffix) || filename.size() <= suffix.size()) { return std::nullopt; }
+        auto stem = DatabaseStem::from_text(filename.substr(0, filename.size() - suffix.size()));
+        if (name_of(stem, header).text() != filename) { return std::nullopt; }
+        return stem;
+    } catch (const InvalidName&) { return std::nullopt; }
+      catch (const InvalidHeaderArgument&) { return std::nullopt; }
+}
 enum class LockPurpose { writer, seal_job, maintenance };
 inline GeneratedName lock_file_of(DatabaseId database, UnitId unit,
                                   LockPurpose purpose = LockPurpose::writer) {
