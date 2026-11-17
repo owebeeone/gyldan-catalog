@@ -125,6 +125,7 @@ inline GeneratedName open_lock_file_of(DatabaseId database) {
 }
 namespace detail {
 inline bool operational_name(std::string_view text) {
+    if (text == "logs") { return true; } // Shared's diagnostic directory, never a database file.
     constexpr std::size_t prefix = 8;
     constexpr std::size_t uuid_chars = 32;
     const auto uuid_text = [](std::string_view value) {
