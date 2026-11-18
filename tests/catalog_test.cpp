@@ -371,6 +371,27 @@ template <class World> class CatalogContract : public ::testing::Test {
 using Worlds = gyldan::testing::WorldList<MemoryWorld, DiskWorld>;
 GYLDAN_WORLD_TESTS(CatalogContract, Worlds);
 
+using NativeCatalog = CatalogContract<DiskWorld>;
+
+TEST_F(NativeCatalog, ScanPrunesExpiredIdentitiesAndPreservesMappedAliases) {
+    put("alpha.jrnl", journal());
+    auto file = folder.open(name("alpha.jrnl"), {f::FileAccess::read_write});
+    file.allocate(Count::kibibytes(64));
+    auto mapping = f::Mapping::map(file, b::Alignment::bytes(65536), f::MappingAccess::read_write);
+    DiskWorld::named_alias(folder, path, name("alpha.jrnl"), name("alias"));
+
+    for (int index = 0; index < 16; ++index) {
+        put_bytes("unrelated-" + std::to_string(index), b::view_of("unrelated"));
+    }
+    ASSERT_EQ(catalog.scan().databases().size(), 1U);
+    EXPECT_EQ(f::detail::NativeOperations::prune_expired_identities(),
+              f::detail::IdentityPruning::unchanged);
+
+    auto alias = folder.open(name("alias"), {f::FileAccess::read_write});
+    EXPECT_EQ(file.physical(), alias.physical());
+    EXPECT_THROW(alias.append(b::view_of("blocked while mapped")), f::InvalidFileUse);
+}
+
 TYPED_TEST(CatalogContract, ScanSelectionCreationAndLookup) {
     const auto header = journal();
     const auto context = c::NamingContext{c::DatabaseStem::from_text("alpha"),
