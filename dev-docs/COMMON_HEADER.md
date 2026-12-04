@@ -61,11 +61,7 @@ common-envelope rewrite.
 
 Database, file, unit, parent and working-set UUIDs are nonnil. Equality between
 database and root-unit UUID is valid: their identity domains differ. Parent
-entries identify units, never files or checksums. In version 1.0 they are
-encoded in ascending canonical UUID-byte order, without duplicates. The wire
-is a list; the first build supports zero parents for the root unit and one
-for a child. A bounded, checksummed larger list is retained for a named
-unsupported-parent-count relationship diagnostic, not truncated to one entry.
+entries identify units, never files or checksums. Parents appear in semantic link order without duplicates. A child has one or more parents and the root has none.
 
 ## Initial kinds and roles
 
@@ -148,21 +144,17 @@ level; untrusted identity bytes are never used to assign them to a database.
    extension framing; known role and kind/role/payload agreement. Results are
    nil_identity, unused_not_zero, bad_extension, unknown_role or bad_role.
    Each category uses wire order to select its detail.
-9. **Relationships.** Repeated/noncanonical parent entries, unsupported parent
-   counts, self/foreign/missing parents, disagreements, role/coordinate conflicts
+9. **Relationships.** Repeated parent entries, self/foreign/missing parents, disagreements, role/coordinate conflicts
    and cycles are catalog observation problems, not private body reads.
-   Parent order is normalized in the value used for comparison; the original
-   list and its noncanonical-order problem remain available.
+   Catalog compares the complete ordered lists.
 
 Where the input cannot contain R/P/E fields because it ends before byte 96,
 step 5 checks the prefix lengths and step 6 reports cut_short. Do not read
 past the available fixed identity area to manufacture a length error.
 The pure encoder refuses noncanonical input before emitting bytes, including
-nil identities, duplicate/unsorted parents, unsupported
+nil identities, duplicate parents, unsupported
 kind/role combinations, invalid lengths and nonempty version-1.0 extensions.
-It can encode a bounded canonical parent list longer than one for wire
-round-trip/forward-format tests; Catalog::create_file separately enforces the
-first-build zero/one-parent policy.
+Catalog::create_file enforces empty root ancestry and nonempty child ancestry.
 
 ## Fixed layout examples for fixtures
 

@@ -191,9 +191,8 @@ TEST(Header, FutureMinorExtensionsAndProducerValidation) {
               c::HeaderArgumentFault::bad_extension);
     header.extensions.clear();
     header.parents = {unit(3), unit(2)};
-    EXPECT_EQ(gyldan::testing::reason_of(&c::InvalidHeaderArgument::fault, [&] { encode(header); }),
-              c::HeaderArgumentFault::invalid_parent_order);
-    header.parents = {unit(2), unit(2)};
+    EXPECT_EQ(c::read_header(encode(header), readers().registry()).header, header);
+    header.parents = {unit(2), unit(3), unit(2)};
     EXPECT_EQ(gyldan::testing::reason_of(&c::InvalidHeaderArgument::fault, [&] { encode(header); }),
               c::HeaderArgumentFault::repeated_parent);
     header.parents = {unit(2), unit(3)};
@@ -767,9 +766,21 @@ TYPED_TEST(CatalogContract, CreationRejectsIdentityAndParentPolicyBeforeAnyIo) {
                                              this->catalog.create_file(multi, header, b::Bytes(8),
                                                                        [](auto &, const auto &) {});
                                          }),
-              c::HeaderArgumentFault::unsupported_parent_count);
+              c::HeaderArgumentFault::bad_role);
     EXPECT_TRUE(this->folder.entries().empty());
     EXPECT_TRUE(this->folder.leftovers().empty());
+}
+
+TYPED_TEST(CatalogContract, CreationPreservesOrderedSecondaryParents) {
+    auto header = journal();
+    header.file = fid(50);
+    header.unit = unit(4);
+    header.role = c::FileRole::unit_journal;
+    header.parents = {unit(3), unit(2)};
+    const auto context =
+        c::NamingContext{c::DatabaseStem::from_text("alpha"), {db(), header.unit, header.parents}};
+    this->catalog.create_file(context, header, b::Bytes(8), [](auto &, const auto &) {});
+    ASSERT_EQ(this->folder.entries().size(), 1U);
 }
 
 // A substitutable Files collaborator records actual requested byte ranges.
@@ -1020,12 +1031,14 @@ TYPED_TEST(CatalogContract, DuplicateRootAndParentListsRetainAllObservations) {
     a.unit = unit(2);
     a.parents = {unit(), unit(3)};
     auto bytes = encode(a);
-    // Produce a noncanonical but CRC-valid observation, not an invalid producer call.
+    // Observe both valid orders and a separate malformed duplicate.
     const auto first = c::detail::uuid_at(bytes, 120);
     c::detail::put_uuid(bytes, 120, c::detail::uuid_at(bytes, 136));
     c::detail::put_uuid(bytes, 136, first);
     recalc(bytes);
     this->put_bytes("parents", bytes);
+    a.file = fid(13);
+    this->put("original-order", a);
     auto duplicate = a;
     duplicate.file = fid(12);
     bytes = encode(duplicate);
@@ -1035,10 +1048,10 @@ TYPED_TEST(CatalogContract, DuplicateRootAndParentListsRetainAllObservations) {
     const auto inventory = this->catalog.scan();
     const auto *database = inventory.database(db());
     ASSERT_NE(database, nullptr);
-    EXPECT_TRUE(has(database->problems(), c::ProblemKind::noncanonical_parent_order));
+    EXPECT_TRUE(has(database->problems(), c::ProblemKind::parent_list_conflict));
     EXPECT_TRUE(has(database->problems(), c::ProblemKind::repeated_parent));
-    EXPECT_TRUE(has(database->problems(), c::ProblemKind::unsupported_parent_count));
-    EXPECT_EQ(database->parents_of(unit(2)).lists.size(), 2U);
+    EXPECT_EQ(database->parents_of(unit(2)).state, c::ParentState::conflicted);
+    EXPECT_EQ(database->parents_of(unit(2)).lists.size(), 3U);
 }
 
 TEST(Header, ExtensionAndRoleFaultDetailsAreStable) {
